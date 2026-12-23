@@ -1,0 +1,37 @@
+name: Verify regression
+on:
+  push:
+    branches: [verify/resolve-refs-docs]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8
+        with:
+          ref: bd5b07759d4b34bb26ca718f0bacdff820cec9cb
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-go@4dc6199c7b1a012772edbd06daecab0f50c9053c
+        with:
+          go-version: stable
+          cache: false
+      - name: Check revision and formatting
+        run: |
+          go version
+          git log -1 --format='%H %an <%ae> %cn <%ce>'
+          test "$(git rev-parse HEAD)" = "bd5b07759d4b34bb26ca718f0bacdff820cec9cb"
+          test "$(git rev-parse HEAD^)" = "43efbb0aa4bf3d7be41875bb9d44ded813a0d280"
+          test -z "$(gofmt -l openapi3/loader.go openapi3/loader_example_test.go)"
+      - name: Regenerate documentation and check for drift
+        run: |
+          ./docs.sh > "$RUNNER_TEMP/docs.log" 2>&1
+          git diff --exit-code
+      - name: Verify the example or feature
+        run: |
+          go test -count=1 -v -run '^ExampleLoader_ResolveRefsIn$' ./openapi3
+          go vet ./openapi3
+      - name: Run the short suite with the race detector
+        run: go test -short -race -count=1 ./...
